@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operation Epic Fury — Conflict Map</title>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#06080d;--panel:rgba(10,14,22,0.94);--border:#151a26;--border-hi:#1f2738;
+  --t1:#e4e8f0;--t2:#8892a8;--t3:#3e465c;
+  --us:#3b82f6;--ir:#ef4444;--il:#a78bfa;--df:#22c55e;--gold:#f59e0b;
+  --mono:'JetBrains Mono',monospace;--body:'Outfit',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:var(--body)}
+#map{position:absolute;top:48px;left:0;right:0;bottom:200px}
+
+/* Maplibre overrides for dark theme */
+.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--border)!important}
+.maplibregl-ctrl-group button{background:none!important;color:var(--t2)!important}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--border)!important}
+.maplibregl-ctrl-group button:hover{background:rgba(255,255,255,0.04)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(0.7)}
+.maplibregl-ctrl-attrib{background:rgba(6,8,13,0.7)!important;color:var(--t3)!important;font-size:9px!important}
+.maplibregl-ctrl-attrib a{color:var(--t3)!important}
+
+/* TOP BAR */
+.topbar{
+  position:fixed;top:0;left:0;right:0;z-index:1000;height:48px;
+  display:flex;align-items:center;justify-content:space-between;padding:0 20px;
+  background:var(--panel);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);
+}
+.topbar-brand{display:flex;align-items:center;gap:10px}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--ir);animation:pulseDot 2s ease infinite}
+@keyframes pulseDot{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.5)}50%{box-shadow:0 0 0 5px rgba(239,68,68,0)}}
+.topbar-title{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--t2)}
+.topbar-title b{color:var(--t1)}
+.topbar-stats{display:flex;gap:20px}
+.tstat{text-align:center}
+.tstat .sl{font-family:var(--mono);font-size:8px;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3)}
+.tstat .sv{font-family:var(--mono);font-size:14px;font-weight:700}
+
+/* INFO PANEL */
+.info-panel{
+  position:fixed;top:48px;right:0;z-index:900;width:380px;height:calc(100% - 48px - 200px);
+  background:var(--panel);backdrop-filter:blur(16px);border-left:1px solid var(--border);
+  overflow-y:auto;transition:transform .3s ease;
+}
+.info-panel.hidden{transform:translateX(100%)}
+.info-panel::-webkit-scrollbar{width:4px}
+.info-panel::-webkit-scrollbar-thumb{background:var(--border-hi);border-radius:2px}
+.info-panel::-webkit-scrollbar-track{background:transparent}
+.panel-header{padding:14px 16px 10px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);backdrop-filter:blur(16px);z-index:2}
+.panel-date{font-family:var(--mono);font-size:10px;color:var(--t3);letter-spacing:1px;text-transform:uppercase;margin-bottom:2px}
+.panel-title{font-size:15px;font-weight:700;line-height:1.35}
+.actor-badge{display:inline-block;font-family:var(--mono);font-size:8px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 6px;border-radius:3px;margin-top:5px}
+.actor-badge.us{background:rgba(59,130,246,.12);color:var(--us)}
+.actor-badge.iran{background:rgba(239,68,68,.12);color:var(--ir)}
+.actor-badge.israel{background:rgba(167,139,250,.12);color:var(--il)}
+.actor-badge.defense{background:rgba(34,197,94,.12);color:var(--df)}
+.type-badge{font-family:var(--mono);font-size:8px;color:var(--t3);padding:2px 6px;background:rgba(255,255,255,.03);border-radius:3px;margin-left:4px}
+.panel-body{padding:12px 16px 20px}
+.panel-desc{font-size:12.5px;line-height:1.65;color:var(--t2);margin-bottom:12px}
+.analysis-box{margin-bottom:12px;padding:10px 11px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:6px}
+.analysis-title{font-family:var(--mono);font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--us);margin-bottom:3px}
+.analysis-text{font-size:12px;line-height:1.6;color:var(--t2)}
+.section-title{font-family:var(--mono);font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin:8px 0 4px}
+.tag-list{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:4px}
+.ptag{font-family:var(--mono);font-size:8.5px;padding:2px 6px;border-radius:3px;border:1px solid var(--border);color:var(--t2);cursor:pointer;transition:all .15s}
+.ptag:hover{border-color:var(--border-hi)}
+.ptag.weapon{border-color:rgba(245,158,11,.25);color:var(--gold);background:rgba(245,158,11,.06)}
+.ptag.target{border-color:rgba(239,68,68,.2);color:#f87171}
+.ptag.loc{color:var(--t2)}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
+.detail-cell{padding:5px 7px;background:rgba(255,255,255,.02);border-radius:4px}
+.detail-cell .dk{font-family:var(--mono);font-size:7.5px;letter-spacing:1px;text-transform:uppercase;color:var(--t3)}
+.detail-cell .dv{font-size:11.5px;color:var(--t1)}
+.sources-section{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.source-item{font-size:10.5px;color:var(--t3);line-height:1.5;padding-left:7px;border-left:2px solid #1a1e2a;margin-bottom:3px}
+
+.term-link{border-bottom:1px dashed rgba(245,158,11,.5);color:var(--gold);cursor:pointer;transition:all .15s}
+.term-link:hover{color:#fbbf24;border-color:#fbbf24}
+
+.toggle-panel{
+  position:fixed;top:56px;right:8px;z-index:1000;width:28px;height:28px;border-radius:4px;
+  background:var(--panel);border:1px solid var(--border);color:var(--t2);font-size:13px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+}
+
+/* TIMELINE DOCK */
+.timeline-dock{
+  position:fixed;bottom:0;left:0;right:0;z-index:1000;height:200px;
+  background:var(--panel);backdrop-filter:blur(20px);border-top:1px solid var(--border);
+  display:flex;flex-direction:column;
+}
+.tl-top{height:30px;display:flex;align-items:center;padding:0 14px;gap:5px;border-bottom:1px solid var(--border);flex-shrink:0}
+.tl-label{font-family:var(--mono);font-size:8px;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3);margin-right:4px}
+.fbtn{
+  font-family:var(--mono);font-size:8px;font-weight:500;padding:2px 7px;border-radius:3px;
+  border:1px solid var(--border);background:transparent;color:var(--t3);cursor:pointer;transition:all .15s;
+}
+.fbtn:hover{border-color:var(--border-hi);color:var(--t2)}
+.fbtn.on{background:rgba(59,130,246,.12);border-color:var(--us);color:var(--us)}
+.fbtn.on[data-f="iran"]{background:rgba(239,68,68,.12);border-color:var(--ir);color:var(--ir)}
+.fbtn.on[data-f="israel"]{background:rgba(167,139,250,.12);border-color:var(--il);color:var(--il)}
+.fbtn.on[data-f="defense"]{background:rgba(34,197,94,.12);border-color:var(--df);color:var(--df)}
+.tl-scroll{
+  flex:1;overflow-x:auto;overflow-y:hidden;display:flex;align-items:flex-start;
+  padding:6px 10px;gap:0;scroll-behavior:smooth;
+}
+.tl-scroll::-webkit-scrollbar{height:4px}
+.tl-scroll::-webkit-scrollbar-thumb{background:var(--border-hi);border-radius:2px}
+.tl-scroll::-webkit-scrollbar-track{background:transparent}
+.tl-day-label{
+  font-family:var(--mono);font-size:7.5px;letter-spacing:1px;color:var(--t3);
+  writing-mode:vertical-rl;transform:rotate(180deg);padding:3px 3px 3px 0;flex-shrink:0;max-height:140px;overflow:hidden;
+}
+.tl-sep{width:1px;background:var(--border);margin:0 6px;align-self:stretch;flex-shrink:0}
+.tl-card{
+  width:200px;flex-shrink:0;padding:7px 9px;border-radius:5px;margin-left:4px;
+  background:#0c1018;border:1px solid var(--border);cursor:pointer;transition:all .2s;
+  position:relative;display:flex;flex-direction:column;gap:2px;
+}
+.tl-card:hover{border-color:var(--border-hi);background:#101622}
+.tl-card.on{background:#141a28;box-shadow:0 0 12px rgba(59,130,246,.12)}
+.tl-card-actor{font-family:var(--mono);font-size:7.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.tl-card-title{font-size:10.5px;font-weight:600;line-height:1.3;color:var(--t1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tl-card-meta{font-family:var(--mono);font-size:7.5px;color:var(--t3)}
+.major-pip{position:absolute;top:5px;right:5px;width:5px;height:5px;border-radius:50%}
+
+/* TERM MODAL */
+.term-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(6,8,13,.8);backdrop-filter:blur(8px)}
+.term-modal{background:#0f1420;border:1px solid var(--border-hi);border-radius:10px;padding:22px 26px;max-width:420px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.term-modal-label{font-family:var(--mono);font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:6px}
+.term-modal-name{font-size:17px;font-weight:700;color:var(--t1);margin-bottom:10px}
+.term-modal-text{font-size:13px;line-height:1.65;color:var(--t2)}
+.term-modal-close{position:absolute;top:12px;right:14px;background:none;border:none;color:var(--t3);cursor:pointer;font-size:16px;padding:4px}
+.term-modal-hint{margin-top:12px;padding:7px 9px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.15);border-radius:5px;font-size:10px;color:var(--gold);font-family:var(--mono)}
+
+/* LEGEND */
+.map-legend{
+  position:fixed;bottom:210px;left:10px;z-index:900;padding:8px 10px;
+  background:var(--panel);border:1px solid var(--border);border-radius:6px;
+  display:flex;flex-direction:column;gap:3px;
+}
+.legend-row{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:8px;color:var(--t3)}
+.legend-dot{width:7px;height:7px;border-radius:50%}
+
+/* Marker labels on map */
+.strike-marker{
+  display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;
+}
+.strike-marker .dot{width:10px;height:10px;border-radius:50%;border:2px solid;flex-shrink:0}
+.strike-marker .dot.pulse{animation:markerPulse 2s ease infinite}
+@keyframes markerPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.3)}50%{box-shadow:0 0 0 6px rgba(255,255,255,0)}}
+.strike-marker .label{
+  font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:0.5px;
+  padding:2px 6px;border-radius:3px;white-space:nowrap;
+  background:rgba(6,8,13,.85);border:1px solid rgba(255,255,255,.1);
+  backdrop-filter:blur(4px);
+}
+
+@media(max-width:900px){
+  .info-panel{width:100%}
+  .topbar-stats{display:none}
+  .tl-card{width:170px}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-brand"><div class="live-dot"></div><div class="topbar-title"><b>Epic Fury</b>&ensp;·&ensp;Conflict Map</div></div>
+  <div class="topbar-stats">
+    <div class="tstat"><div class="sl">Day</div><div class="sv" style="color:var(--t1)">32</div></div>
+    <div class="tstat"><div class="sl">Targets Hit</div><div class="sv" style="color:var(--t1)">1,000+</div></div>
+    <div class="tstat"><div class="sl">Status</div><div class="sv" style="color:var(--ir)">ACTIVE</div></div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<button class="toggle-panel" id="toggleBtn" title="Toggle panel">◧</button>
+<div class="info-panel" id="infoPanel"></div>
+
+<div class="map-legend">
+  <div class="legend-row"><div class="legend-dot" style="background:var(--us)"></div>US / CENTCOM</div>
+  <div class="legend-row"><div class="legend-dot" style="background:var(--il)"></div>Israel / IDF</div>
+  <div class="legend-row"><div class="legend-dot" style="background:var(--ir)"></div>Iran / IRGC</div>
+  <div class="legend-row"><div class="legend-dot" style="background:var(--df)"></div>Defense</div>
+  <div class="legend-row"><div class="legend-dot" style="background:var(--gold)"></div>Strike arc</div>
+  <div class="legend-row" style="margin-top:3px;color:var(--gold);cursor:pointer" onclick="showTerm('Operation Epic Fury')">💡 Click terms for info</div>
+</div>
+
+<div class="timeline-dock">
+  <div class="tl-top">
+    <span class="tl-label">Timeline</span>
+    <button class="fbtn on" data-f="all">All</button>
+    <button class="fbtn" data-f="us">US</button>
+    <button class="fbtn" data-f="israel">Israel</button>
+    <button class="fbtn" data-f="iran">Iran</button>
+    <button class="fbtn" data-f="defense">Defense</button>
+  </div>
+  <div class="tl-scroll" id="tlScroll"></div>
+</div>
+
+<div class="term-overlay" id="termOverlay" style="display:none" onclick="hideTerm()">
+  <div class="term-modal" onclick="event.stopPropagation()" style="position:relative">
+    <button class="term-modal-close" onclick="hideTerm()">✕</button>
+    <div class="term-modal-label">Term Explainer</div>
+    <div class="term-modal-name" id="termName"></div>
+    <div class="term-modal-text" id="termText"></div>
+    <div class="term-modal-hint">💡 Click any highlighted term in event details to learn more</div>
+  </div>
+</div>
+
+<script>
+// ─── COLORS & LABELS ───
+const C={us:"#3b82f6",iran:"#ef4444",israel:"#a78bfa",defense:"#22c55e"};
+const AL={us:"US / CENTCOM",iran:"IRAN / IRGC",israel:"ISRAEL / IDF",defense:"DEFENSE"};
+
+// ─── LOCATIONS ───
+const LOCS={
+  "Tehran":[51.39,35.69],"Isfahan":[51.68,32.65],"Shiraz":[52.58,29.59],
+  "Bandar Abbas":[56.27,27.19],"Dezful":[48.40,32.38],"Hamadan":[48.51,34.80],
+  "Minab":[57.08,27.10],"Natanz":[51.92,33.51],"Jask":[57.77,25.64],
+  "Ahvaz":[48.67,31.32],"Kermanshah":[47.07,34.31],"Karaj":[50.94,35.84],
+  "Sanandaj":[46.99,35.31],"Khomein":[50.08,33.64],
+  "Tel Aviv":[34.78,32.08],"Jerusalem":[35.23,31.77],"Beit Shemesh":[34.99,31.75],
+  "Dimona":[35.03,31.07],"Arad":[35.21,31.26],"Ramat Gan":[34.81,32.08],
+  "Yehud":[34.89,32.03],"Ben Gurion":[34.87,32.01],
+  "Bahrain":[50.55,26.07],"Kuwait":[47.99,29.38],"Qatar":[51.53,25.29],
+  "UAE":[54.65,24.45],"Dubai":[55.27,25.20],"Saudi Arabia":[46.67,24.71],
+  "Jordan":[35.93,31.95],"Erbil":[44.01,36.19],"Baghdad":[44.37,33.31],
+  "Al-Qa'im":[41.04,34.38],"Kirkuk":[44.39,35.47],"Basra":[47.81,30.51],
+  "Cyprus":[32.94,34.63],"Akrotiri":[32.99,34.59],
+  "Diego Garcia":[72.42,-7.32],"RAF Fairford":[-1.79,51.68],
+  "Ramstein":[7.60,49.44],"Washington DC":[-77.04,38.91],
+  "Arabian Sea":[64.0,18.0],"Mediterranean":[30.0,34.0],
+  "Strait of Hormuz":[56.25,26.56],"Turkey":[32.86,39.93],"Lebanon":[35.50,33.89],
+};
+
+// ─── GLOSSARY ───
+const GLOSSARY={
+"B-2 Spirit":"A US stealth bomber nearly invisible to radar. Costs over $2 billion each. Can fly from the US to anywhere in the world and deliver 'bunker busters' that penetrate deep underground facilities.",
+"B-1B Lancer":"A supersonic US heavy bomber that can carry the largest payload of any American aircraft. Not stealthy but very fast, and carries massive amounts of precision weapons.",
+"B-52":"An iconic US bomber in service since the 1950s. Still effective for launching cruise missiles from long range without entering enemy territory. Known as the 'Stratofortress.'",
+"Tomahawk TLAM":"A long-range cruise missile fired from Navy ships and submarines. Flies over 1,000 miles at low altitude to hit precise targets. A workhorse of US strikes since the 1991 Gulf War.",
+"Tomahawk":"A long-range cruise missile fired from Navy ships/submarines. Can fly over 1,000 miles to hit precise targets. The primary US weapon for opening strikes against defended targets.",
+"F-22":"America's most advanced air superiority fighter. A stealth jet designed to dominate the skies, extremely maneuverable and nearly invisible to radar.",
+"F-35":"A modern stealth multirole fighter used by the US, Israel, and allies. Can perform air-to-air combat, bombing, and intelligence gathering. Israel's version is the 'Adir.'",
+"F/A-18":"The US Navy's carrier-based fighter jet. Launches from aircraft carriers at sea to strike targets hundreds of miles inland.",
+"EA-18G Growler":"An electronic warfare aircraft that jams enemy radar and communications — essentially 'blinding' air defenses so other planes can strike safely.",
+"HIMARS":"High Mobility Artillery Rocket System — a truck-mounted rocket launcher famous for its accuracy. Each truck carries 6 rockets or 1 large missile. Made famous in Ukraine.",
+"PrSM":"Precision Strike Missile — a new Army missile with ~310 mile range, fired from HIMARS trucks. This conflict marks its first combat use.",
+"LUCAS":"Low-Cost Uncrewed Combat Attack System — a new US kamikaze drone modeled on Iran's own Shahed design. Cheap, expendable, and effective. First combat use in this war.",
+"MQ-9 Reaper":"A large armed drone that loiters over targets for hours. Carries Hellfire missiles and precision bombs. Operators control it from thousands of miles away.",
+"Patriot":"An American anti-missile system that intercepts incoming ballistic missiles at lower altitudes — the last line of defense. Used by the US and Gulf allies against Iranian missiles.",
+"THAAD":"Terminal High Altitude Area Defense — a US system that intercepts ballistic missiles high up, before they descend. Works with the lower-altitude Patriot system.",
+"Iron Dome":"Israel's short-range defense system for intercepting rockets and short-range missiles. Each interceptor costs ~$50,000 vs. rockets costing a few hundred dollars.",
+"David's Sling":"Israel's medium-range missile defense layer between Iron Dome (short) and Arrow (long range). Intercepts cruise missiles and medium-range ballistic missiles.",
+"Arrow":"Israel's top-tier anti-ballistic missile system that destroys Iranian long-range missiles while they're still in space, outside the atmosphere.",
+"GBU-57 MOP":"Massive Ordnance Penetrator — a 30,000-pound 'bunker buster,' the largest conventional US bomb. Designed to destroy deeply buried nuclear sites. Only the B-2 can carry it.",
+"Shahab/Emad MRBM":"Iranian medium-range ballistic missiles (range: 1,200–1,700 miles). 'Shahab' means 'meteor' in Farsi. The Emad is a more accurate guided version. Iran's primary weapons for hitting Israel.",
+"Shahed-136":"An inexpensive Iranian kamikaze drone. Flies slowly but is hard to detect. Iran has produced thousands; also supplies them to Russia for Ukraine. Costs roughly $20,000–50,000 each.",
+"MIRV":"Multiple Independently-targetable Reentry Vehicle — one missile carrying several warheads aimed at different targets. Much harder to intercept since defenders must track multiple objects.",
+"Cluster munitions":"Weapons releasing many small 'bomblets' over a wide area. Controversial because unexploded ones harm civilians long after conflict. Banned by many countries but not US, Israel, or Iran.",
+"IRGC":"Islamic Revolutionary Guard Corps — Iran's elite military force, separate from the regular army. Controls missiles, navy speedboats, drones, and overseas operations. Reports to the Supreme Leader.",
+"Quds Force":"IRGC's special operations branch for covert activities abroad. Manages relationships with Hezbollah, Hamas, and Iraqi militia groups.",
+"PMF":"Popular Mobilization Forces — Iran-backed Shia militia groups in Iraq. Officially part of Iraq's security forces but operate semi-independently.",
+"Hezbollah":"A powerful Lebanese Shia militant group funded by Iran. Has 100,000+ rockets and missiles. Acts as Iran's most capable proxy force.",
+"Axis of Resistance":"Iran's network of allied militias — Hezbollah (Lebanon), Hamas (Palestine), Houthis (Yemen), and Iraqi militias — opposing US and Israeli influence.",
+"CENTCOM":"US Central Command — the military HQ responsible for all operations in the Middle East. Based in Tampa, Florida, with a forward HQ in Qatar.",
+"Strait of Hormuz":"A narrow waterway (21 miles wide) between Iran and Oman. ~20% of world oil passes through daily. Closing it disrupts global energy and spikes oil prices worldwide.",
+"Natanz":"Iran's primary uranium enrichment facility in Isfahan Province. Much of it is underground. Key target because enriched uranium is the core material for nuclear weapons.",
+"Kharg Island":"A small island handling ~90% of Iran's oil exports. Destroying it would collapse Iran's economy but also spike global oil prices.",
+"Operation Epic Fury":"Pentagon's name for the US military operation against Iran starting Feb 28, 2026. Involves all six branches in the largest regional US firepower concentration in a generation.",
+"Supreme Leader":"Iran's highest authority — more powerful than the president. Controls the military, judiciary, and media. Khamenei held this for 35 years until assassination on Feb 28, 2026.",
+"Decapitation strike":"A strike designed to kill enemy top leadership, hoping to collapse their command structure. High-risk because it provokes massive retaliation.",
+"SEAD":"Suppression of Enemy Air Defenses — missions to destroy anti-aircraft systems so friendly aircraft can operate freely.",
+"OWA drone":"One-Way Attack drone (kamikaze drone). Flies into its target and explodes. Cheap to produce and effective in large numbers."
+};
+
+// ─── EVENT DATA ───
+const DATA=[
+{d:"Feb 28",dl:"Day 1 — War Begins",a:"us",type:"COMMAND",major:true,t:"Trump authorizes Operation Epic Fury",
+desc:"President Trump gives the order to proceed with the coordinated US-Israeli strike campaign against Iran, launching the largest regional concentration of American military firepower in a generation.",
+analysis:"This marks the first full-scale US offensive against Iran. Unlike 2025's limited Twelve-Day War, this aims for regime change — far more ambitious and risky. The timing during nuclear negotiations drew international criticism.",
+w:[],tgt:[],loc:["Washington DC"],from:null,to:"Tehran",
+sources:["CENTCOM statement, Feb 28 2026","AP, Feb 28 2026"]},
+
+{d:"Feb 28",dl:"Day 1",a:"us",type:"STRIKE",major:true,t:"CENTCOM launches initial wave — 1,000+ targets in 24 hours",
+desc:"US warships fire Tomahawk cruise missiles while B-2 Spirit stealth bombers, B-1B Lancer, and B-52 strike fortified ballistic missile facilities. HIMARS launchers and standoff weapons employed. All six branches of the US military involved, including first combat use of the LUCAS drone.",
+analysis:"The scale is extraordinary — 1,000+ targets in 24 hours dwarfs the opening of the 2003 Iraq War. Prioritizing air defenses first (~200 systems) follows standard SEAD doctrine: once Iran is 'blind,' everything becomes easier to hit. Destroying 17 warships cripples Iran's ability to threaten shipping.",
+w:["B-2 Spirit","B-1B Lancer","B-52","Tomahawk","F-22","F-35","F/A-18","EA-18G Growler","HIMARS","MQ-9 Reaper","LUCAS"],
+tgt:["~200 air defense systems","Ballistic missile sites","IRGC HQ","C2 infrastructure","17 warships + 1 sub"],
+loc:["Arabian Sea","Tehran","Isfahan","Bandar Abbas","Dezful","Shiraz"],from:"Arabian Sea",to:"Tehran",
+details:{"Operation":"Epic Fury","Assets":"20+ systems, all 6 branches","Targets (24hr)":"1,000+","Carriers":"Lincoln + Ford"},
+sources:["CENTCOM press release, Mar 1 2026","Stars and Stripes, Mar 1 2026","CNN, Mar 2 2026"]},
+
+{d:"Feb 28",dl:"Day 1",a:"israel",type:"DECAPITATION",major:true,t:"IAF kills Supreme Leader Khamenei",
+desc:"Israeli Air Force executes a Decapitation strike on Khamenei's compound during a senior meeting. Supreme Leader Ali Khamenei, family members, and dozens of officials killed. IDF drops 1,200+ munitions across Iran, hitting 10 Ministry of Intelligence sites and Quds Force HQ.",
+analysis:"Assassinating a head of state is an extreme escalation rarely seen in modern warfare. It guaranteed massive retaliation but aimed to paralyze Iran's command structure. The risk: short-term chaos vs. long-term unpredictable consequences.",
+w:["IAF strike package","1,200+ munitions"],tgt:["Khamenei compound","MoI (10 sites)","Quds Force HQ"],
+loc:["Tel Aviv","Tehran"],from:"Tel Aviv",to:"Tehran",
+details:{"KIA":"Supreme Leader + family + officials","Munitions":"1,200+","Intel sites":"10"},
+sources:["IDF statement, Feb 28 2026","Fars News Agency, Mar 1 2026"]},
+
+{d:"Feb 28",dl:"Day 1",a:"us",type:"STRIKE",major:true,t:"Minab school strike kills 175+ — mostly children",
+desc:"A Tomahawk missile hits a building adjacent to girls' school in Minab near the Sayyid al-Shuhada military complex. More than 175 killed, mostly children. NYT investigation found outdated targeting data. UN characterized as potential war crime.",
+analysis:"The single deadliest incident of the war and a major source of global outrage. The school was once part of the military complex, explaining the error. It became a rallying point for anti-war sentiment and weakened US diplomatic standing.",
+w:["Tomahawk"],tgt:["Military complex (intended)","School (struck)"],
+loc:["Minab"],from:"Arabian Sea",to:"Minab",
+sources:["New York Times, Mar 11 2026","Iranian Red Crescent, Mar 1 2026","UN Human Rights Office, Mar 5 2026"]},
+
+{d:"Feb 28",dl:"Day 1",a:"us",type:"NAVAL",major:false,t:"17 Iranian warships and 1 submarine destroyed",
+desc:"US strikes annihilate much of Iran's naval capability in the southern Persian Gulf and near the Strait of Hormuz.",
+w:["Tomahawk","Naval aviation"],tgt:["17 warships","1 submarine"],
+loc:["Bandar Abbas","Strait of Hormuz"],from:"Arabian Sea",to:"Bandar Abbas",
+sources:["ACLED Middle East Special Issue, Mar 2026"]},
+
+{d:"Mar 1",dl:"Day 2 — Iran Retaliates",a:"iran",type:"RETALIATION",major:true,t:"Iran fires ~480 missiles + ~720 drones at Israel & US bases",
+desc:"Massive retaliatory barrage targeting Israel and US installations across the Gulf. About 40% aimed at Israel, 60% at US regional targets in Bahrain, Jordan, Kuwait, Qatar, Saudi Arabia, and UAE.",
+analysis:"Iran's response is the largest missile attack by any country since Saddam's 1991 Scuds. Striking US bases across the Gulf — not just Israel — dramatically widens the conflict. The 60/40 split toward US bases signals Iran views America as the primary threat.",
+w:["Shahab/Emad MRBM","Shahed-136","Cruise missiles"],tgt:["Israel","US bases across Gulf"],
+loc:["Tehran","Tel Aviv","Bahrain","Kuwait","Qatar","UAE","Saudi Arabia"],from:"Tehran",to:"Tel Aviv",
+details:{"Missiles":"~480","Drones":"~720","Israel-bound":"40%","US targets":"60%"},
+sources:["Fars News Agency, Mar 5 2026","ACLED, Mar 2026","Britannica, '2026 Iran war'"]},
+
+{d:"Mar 1",dl:"Day 2",a:"iran",type:"STRIKE",major:true,t:"Beit Shemesh strike kills 9 — deadliest on Israel",
+desc:"Iranian missile strikes a shelter in a synagogue in Beit Shemesh, 18 miles from Jerusalem. Nine killed, dozens injured — largest single death toll from Iranian strikes on Israel. Two interceptors launched but failed.",
+analysis:"Exposed limits of Israel's multi-layered missile defense (Iron Dome, David's Sling, Arrow). When hundreds are fired simultaneously, some get through. Even reinforced shelters aren't guaranteed safe against direct hits.",
+w:["Ballistic missile"],tgt:["Residential / synagogue shelter"],
+loc:["Beit Shemesh"],from:"Tehran",to:"Beit Shemesh",
+sources:["Wikipedia, '2026 Iranian strikes on Israel'","Times of Israel, Mar 1 2026"]},
+
+{d:"Mar 1",dl:"Day 2",a:"us",type:"STRIKE",major:true,t:"B-2 Spirit bombers hit Natanz Nuclear Facility",
+desc:"B-2 Spirit stealth bombers deliver GBU-57 MOP bunker-buster bombs against Iran's primary uranium enrichment facility at Natanz. Satellite imagery confirms entrance buildings damaged. IAEA reports no radiological release.",
+analysis:"Natanz is the crown jewel target. The GBU-57 MOP is the only weapon that can reach such depths. IAEA confirming no radiation suggests enrichment halls may have survived, meaning Iran could rebuild. Iran targeted Dimona in direct retaliation — nuclear facility for nuclear facility.",
+w:["B-2 Spirit","GBU-57 MOP"],tgt:["Natanz Nuclear Facility"],
+loc:["Natanz"],from:"Arabian Sea",to:"Natanz",
+sources:["IAEA statement, Mar 2 2026","Vantor satellite imagery, Mar 1-2 2026"]},
+
+{d:"Mar 1",dl:"Day 2",a:"iran",type:"STRIKE",major:true,t:"Iran strikes Dimona — retaliation for Natanz",
+desc:"In response to the Natanz strikes, Iran targets Dimona near Israel's Shimon Peres Negev Nuclear Research Center. 47 injured. Follow-up strike on Arad injures 71.",
+analysis:"Highly symbolic — Dimona is the site of Israel's (undeclared) nuclear reactor. The message: 'you hit our nuclear site, we hit yours.' While the reactor wasn't damaged, the psychological impact of Iran reaching Israel's nuclear heartland is significant.",
+w:["Ballistic missiles"],tgt:["Dimona / Nuclear Center","Arad"],
+loc:["Dimona","Arad"],from:"Isfahan",to:"Dimona",
+sources:["Wikipedia, '2026 Iranian strikes on Israel'","Reuters, Mar 1 2026"]},
+
+{d:"Mar 1",dl:"Day 2",a:"iran",type:"STRIKE",major:false,t:"Drone strikes British base at Akrotiri, Cyprus",
+desc:"An Iranian drone reaches Cyprus and strikes RAF Akrotiri. Two ballistic missiles reportedly launched at Diego Garcia — Iran denies both.",
+analysis:"Striking British territory risks pulling the UK directly into the conflict. Diego Garcia, if confirmed, demonstrates 2,500+ mile reach. Iran's denials suggest testing limits without triggering full NATO response.",
+w:["Shahed-136","Ballistic missiles"],tgt:["RAF Akrotiri","Diego Garcia"],
+loc:["Akrotiri","Diego Garcia"],from:"Tehran",to:"Akrotiri",
+sources:["UK House of Commons Library, Mar 2026"]},
+
+{d:"Mar 2–4",dl:"Days 3–5",a:"iran",type:"STRIKE",major:false,t:"10 MIRV missiles hit Tel Aviv — 124 injured",
+desc:"Iran fires 10 ballistic missiles with MIRV warheads at Tel Aviv. Claims targeting Palmachim and Ovda airbases and Shin Bet HQ.",
+analysis:"Use of MIRV missiles is a significant capability escalation — each releases several warheads at different targets, multiplying the challenge for missile defense.",
+w:["MIRV MRBMs"],tgt:["Palmachim AB","Ovda AB","Shin Bet HQ"],
+loc:["Tel Aviv"],from:"Tehran",to:"Tel Aviv",
+sources:["Wikipedia, 'Timeline of the 2026 Iran war'","ACLED, Mar 2026"]},
+
+{d:"Mar 2–4",dl:"Days 3–5",a:"us",type:"STRIKE",major:false,t:"US strikes PMF bases in Iraq — 20 killed",
+desc:"US strikes hit PMF 18th Brigade HQ in Al-Qa'im (15 killed) and a base near Kirkuk (5 killed). Iraqi government condemns attacks.",
+analysis:"Striking targets in Iraq — a US ally — shows how conflict spills across borders. The PMF are Iran-backed but technically part of Iraq's military. Iraq is caught between hosting US troops and having militias that support Iran.",
+w:["US strike package"],tgt:["PMF 18th Brigade HQ","PMF Kirkuk base"],
+loc:["Al-Qa'im","Kirkuk"],from:"Arabian Sea",to:"Al-Qa'im",
+sources:["Wikipedia, 'Timeline of the 2026 Iran war'"]},
+
+{d:"Mar 2–4",dl:"Days 3–5",a:"iran",type:"STRIKE",major:false,t:"Drones hit Bahrain International Airport",
+desc:"Iranian Shahed-136 drones strike Bahrain airport, setting fuel tanks on fire. Coalition bases near Erbil and Baghdad also hit. Six French soldiers injured.",
+analysis:"Targeting a civilian airport crosses a significant line. Bahrain hosts the US Navy's Fifth Fleet. France and Britain suffering casualties increases pressure on NATO.",
+w:["Shahed-136"],tgt:["Bahrain airport","US bases Erbil/Baghdad"],
+loc:["Bahrain","Erbil","Baghdad"],from:"Tehran",to:"Bahrain",
+sources:["Wikipedia, 'Timeline of the 2026 Iran war'","Al Jazeera, Mar 3 2026"]},
+
+{d:"Mar 4",dl:"Day 5",a:"defense",type:"ASSESSMENT",major:true,t:"Iran missile launch rate drops 92%",
+desc:"Admiral Cooper reports missile launches fell from ~480 to ~40/day (92%) and drones from ~720 to ~60/day (92%). ~75% of Iranian launchers estimated destroyed.",
+analysis:"The most important metric of the war's first week. A 92% decline in 5 days means the launcher-targeting strategy is working. Iran faces a dilemma: fire everything now or ration for a long war. Either way, offensive capability is rapidly shrinking.",
+w:[],tgt:[],loc:["Tehran"],from:null,to:null,
+details:{"Missile rate":"480→~40 (-92%)","Drone rate":"720→~60 (-92%)","Launchers":"~75% destroyed"},
+sources:["CENTCOM Adm. Cooper briefing, Mar 4 2026","ACLED, Mar 2026"]},
+
+{d:"Mar 8",dl:"Day 9",a:"iran",type:"POLITICAL",major:true,t:"Mojtaba Khamenei named new Supreme Leader",
+desc:"Khamenei's son elected successor. IRGC and top leaders pledge allegiance. Trump dismisses him as 'lightweight.' NYT describes leadership as 'paralyzed.'",
+analysis:"Hereditary succession undermines Iran's claim to be a republic. The 'paralyzed' description suggests the Decapitation strike partially worked, even though the regime didn't collapse. Tehran described as a ghost town.",
+w:[],tgt:[],loc:["Tehran"],from:null,to:null,
+sources:["New York Times, late Mar 2026","Fars News Agency, Mar 8 2026"]},
+
+{d:"Mar 5–8",dl:"Days 6–9",a:"iran",type:"NAVAL",major:true,t:"Iran closes the Strait of Hormuz",
+desc:"Iran shuts down the world's most critical oil chokepoint (~20% of global oil). GPS jamming disrupts navigation. Supply disruption rivals 1970s energy crisis.",
+analysis:"This is Iran's most powerful non-nuclear weapon: geography. Closing Hormuz hurts everyone. Gulf states' oil exports are devastated, Asian economies face shortages, prices spike globally. Iran bets economic pain will pressure the US to negotiate.",
+w:["Naval mines","Anti-ship missiles","IRGC Navy"],tgt:["Commercial shipping","Oil tankers"],
+loc:["Strait of Hormuz","Bandar Abbas"],from:"Bandar Abbas",to:"Strait of Hormuz",
+sources:["Britannica, '2026 Iran war'","AP, Mar 2026","Lloyd's List, Mar 2 2026"]},
+
+{d:"Mar 11",dl:"Day 12",a:"us",type:"DEPLOY",major:true,t:"B-1B Lancer and B-52 bombers deploy to RAF Fairford, UK",
+desc:"11 B-1B Lancer bombers and 3 B-52 arrive at RAF Fairford. More redirect to Ramstein, Germany. Defense Secretary Hegseth calls it 'most intense day of strikes.'",
+analysis:"Staging heavy bombers in Europe signals sustained long-range operations. B-52 from England can reach Iran via cruise missiles without entering hostile airspace. NATO infrastructure being used even though NATO hasn't formally joined.",
+w:["B-1B Lancer ×11","B-52 ×3"],tgt:[],
+loc:["RAF Fairford","Ramstein"],from:"Washington DC",to:"RAF Fairford",
+sources:["Stars and Stripes, Mar 11 2026","Reuters, Mar 11 2026"]},
+
+{d:"Mar 11",dl:"Day 12",a:"iran",type:"NAVAL",major:false,t:"Explosive boats attack oil tanker near Basra",
+desc:"IRGC explosive boats set the Safesea Vishnu tanker ablaze near Basra. One Indian crew member killed.",
+analysis:"Classic IRGC asymmetric naval tactics — small, fast, expendable boats. Targeting commercial shipping connected to adversaries is economic warfare.",
+w:["IRGC explosive boats"],tgt:["Safesea Vishnu (tanker)"],
+loc:["Basra"],from:"Bandar Abbas",to:"Basra",
+sources:["Wikipedia, 'List of attacks during the 2026 Iran war'"]},
+
+{d:"Mar 15",dl:"Day 16",a:"us",type:"STRIKE",major:true,t:"Massive airstrikes — Isfahan, Shiraz, Tehran, Dezful, Jask",
+desc:"20+ explosions near Shiraz, strikes on Dezful Air Base, damage at Jask port. Targets include airbases, Kobraei Missile Base, Al-Hadid Garrison. PrSM and LUCAS see first combat use.",
+analysis:"By Day 16, the US is systematically destroying Iran's military infrastructure. The debut of PrSM and LUCAS is notable — next-gen weapons combat-tested. LUCAS shows the US copying Iran's cheap-drone strategy back at them.",
+w:["B-2 Spirit","B-1B Lancer","Tomahawk","PrSM","LUCAS"],
+tgt:["Isfahan AB","Dezful AB","Bandar Abbas AB","Kobraei Missile Base","Jask port"],
+loc:["Isfahan","Shiraz","Tehran","Dezful","Jask","Ahvaz"],from:"Arabian Sea",to:"Isfahan",
+sources:["Wikipedia, 'Timeline'","Al Jazeera, Mar 16 2026","Critical Threats / ISW, Mar 2026"]},
+
+{d:"Mar 24",dl:"Day 25",a:"us",type:"DIPLOMATIC",major:true,t:"US 15-point peace plan — Iran rejects",
+desc:"US demands via Pakistan: dismantle nuclear program, end enrichment, limit missiles, cease Axis of Resistance support, open Strait of Hormuz. Iran rejects, insists Lebanon ceasefire be included.",
+analysis:"These demands amount to asking Iran to abandon everything defining its power. No regime could accept and survive politically. Iran linking Lebanon to negotiations forces the US/Israel to resolve multiple conflicts simultaneously.",
+w:[],tgt:[],loc:["Tehran"],from:null,to:null,
+sources:["Critical Threats / ISW, Mar 25 2026","UK House of Commons Library"]},
+
+{d:"Mar 25–26",dl:"Days 26–27",a:"us",type:"STRIKE",major:false,t:"Imam Javad Missile Base tunnels re-targeted",
+desc:"Satellite imagery confirms strikes on tunnel entrances and storage bunkers at Imam Javad Missile Base near Shiraz. More strikes in Kermanshah, Karaj, Dezful.",
+analysis:"Returning to previously struck bases indicates ensuring complete destruction of underground facilities. Tunnels are extremely hard to destroy — multiple strikes suggest initial damage assessment showed partial survival.",
+w:["Precision munitions"],tgt:["Imam Javad Base","Tunnels","Storage bunkers"],
+loc:["Shiraz","Kermanshah","Karaj","Dezful"],from:"Arabian Sea",to:"Shiraz",
+sources:["Critical Threats / ISW, Mar 25 2026","Alma Research Center, Mar 26 2026"]},
+
+{d:"Mar 25",dl:"Day 26",a:"iran",type:"STRIKE",major:false,t:"Kuwait ports hit — Saudi intercepts 7 UAVs",
+desc:"Kuwait reports damage at Shuwaikh Port and fire at Mubarak Port. Saudi Arabia intercepts 7 UAVs. Ground impacts in both countries.",
+analysis:"Gulf states are paying a heavy price for hosting US forces, even though not directly at war with Iran. Their air defenses are holding but imperfectly.",
+w:["UAVs","Ballistic missiles"],tgt:["Kuwait ports","Saudi Arabia"],
+loc:["Kuwait","Saudi Arabia"],from:"Tehran",to:"Kuwait",
+sources:["Alma Research Center, Mar 26 2026"]},
+
+{d:"Mar 30",dl:"Day 31",a:"us",type:"THREAT",major:true,t:"Trump threatens total destruction of Iran's energy infrastructure",
+desc:"Trump on Truth Social: if no deal and Strait of Hormuz remains closed, US will destroy all power plants, oil wells, Kharg Island, and desalination plants.",
+analysis:"An extraordinary threat against civilian infrastructure. Destroying power and desalination for 88 million people would cause humanitarian catastrophe. Kharg Island handles ~90% of Iran's oil — destroying it collapses Iran's economy but spikes global oil further.",
+w:[],tgt:["All power plants","Oil wells","Kharg Island","Desalination"],
+loc:["Tehran"],from:null,to:null,
+sources:["Trump Truth Social post, Mar 30 2026","AP, Mar 31 2026"]},
+
+{d:"Mar 30",dl:"Day 31",a:"defense",type:"INTERCEPT",major:false,t:"NATO intercepts 4th missile over Turkey",
+desc:"Turkey and NATO intercept the fourth missile toward Turkish territory. Iran denies it, calls it a false flag.",
+analysis:"Missiles entering NATO Turkey's airspace is among the most dangerous escalation risks. NATO's Article 5 could theoretically be triggered. Each missile increases pressure for a formal NATO response.",
+w:["NATO interceptors"],tgt:["Iranian missile"],loc:["Turkey"],from:"Tehran",to:"Turkey",
+sources:["Wikipedia, '2026 Iran war'"]},
+
+{d:"Mar 31",dl:"Day 32 — Today",a:"iran",type:"NAVAL",major:true,t:"Iran strikes oil tanker off Dubai — US gas hits $4/gal",
+desc:"Iran strikes a fully loaded oil tanker off Dubai coast. US gas prices eclipse $4/gallon — highest since 2022.",
+analysis:"$4/gallon gas is politically sensitive in the US. Iran's strategy of targeting oil shipping is asymmetric economic warfare — Iran can't match US military power but can make the conflict expensive and erode public support.",
+w:["Anti-ship missiles"],tgt:["Oil tanker"],loc:["Dubai"],from:"Bandar Abbas",to:"Dubai",
+sources:["AP, Mar 31 2026","Britannica, '2026 Iran war'"]},
+];
+
+// ─── INIT MAP ───
+const map = new maplibregl.Map({
+  container:'map',
+  style:'https://tiles.openfreemap.org/styles/liberty',
+  center:[50,30],
+  zoom:4.2,
+  minZoom:2,
+  maxZoom:14,
+  pitch:0,
+  bearing:0,
+});
+
+map.addControl(new maplibregl.NavigationControl(),'top-left');
+
+// After style loads, darken the basemap
+map.on('load',()=>{
+  // Darken water
+  try{
+    map.setPaintProperty('background','background-color','#080c14');
+    // Try common layer names for water/land
+    const layers = map.getStyle().layers;
+    layers.forEach(l=>{
+      if(l.id.includes('water')&&l.type==='fill'){
+        map.setPaintProperty(l.id,'fill-color','#0a1020');
+      }
+      if(l.id.includes('land')&&l.type==='fill'&&!l.id.includes('ice')){
+        map.setPaintProperty(l.id,'fill-color','#111825');
+      }
+      if(l.type==='fill'&&l.id.includes('building')){
+        map.setPaintProperty(l.id,'fill-color','#161e30');
+      }
+      // Darken roads
+      if(l.type==='line'&&(l.id.includes('road')||l.id.includes('highway')||l.id.includes('path')||l.id.includes('rail'))){
+        map.setPaintProperty(l.id,'line-color','#141c2a');
+        map.setPaintProperty(l.id,'line-opacity',0.4);
+      }
+      // Darken boundaries
+      if(l.type==='line'&&l.id.includes('boundar')){
+        map.setPaintProperty(l.id,'line-color','#2a3550');
+        map.setPaintProperty(l.id,'line-opacity',0.7);
+      }
+      // Labels
+      if(l.type==='symbol'){
+        try{
+          map.setPaintProperty(l.id,'text-color','#5a6680');
+          map.setPaintProperty(l.id,'text-halo-color','#06080d');
+        }catch(e){}
+      }
+    });
+  }catch(e){console.log('Style adjustment:',e)}
+
+  // Add strike location source
+  addStrikeMarkers();
+  // Add arc source
+  addArcLayer();
+});
+
+// ─── STRIKE MARKERS (as map markers) ───
+let currentMarkers = [];
+let currentArcLayers = [];
+
+function clearMapMarkers(){
+  currentMarkers.forEach(m=>m.remove());
+  currentMarkers=[];
+}
+
+function addStrikeMarkers(){
+  // Add all locations as subtle dots
+  Object.entries(LOCS).forEach(([name,[lon,lat]])=>{
+    const el=document.createElement('div');
+    el.style.cssText='width:5px;height:5px;border-radius:50%;background:rgba(90,102,128,0.4);';
+    const m=new maplibregl.Marker({element:el}).setLngLat([lon,lat]).addTo(map);
+    currentMarkers.push(m);
+  });
+}
+
+function highlightEvent(evt){
+  clearMapMarkers();
+  addStrikeMarkers();
+
+  const color = C[evt.a]||'#f59e0b';
+
+  // Highlight event locations with labels
+  evt.loc.forEach((name,i)=>{
+    const coords=LOCS[name];
+    if(!coords) return;
+    const el=document.createElement('div');
+    el.className='strike-marker';
+    el.innerHTML=`
+      <div class="dot pulse" style="border-color:${color};background:${color}"></div>
+      <div class="label" style="color:${color};border-color:${color}44">${name}</div>
+    `;
+    el.onclick=()=>showTerm(name);
+    const m=new maplibregl.Marker({element:el,anchor:'left',offset:[0,0]}).setLngLat(coords).addTo(map);
+    currentMarkers.push(m);
+  });
+
+  // From marker
+  if(evt.from&&LOCS[evt.from]&&!evt.loc.includes(evt.from)){
+    const fc=LOCS[evt.from];
+    const el=document.createElement('div');
+    el.className='strike-marker';
+    el.innerHTML=`<div class="dot" style="border-color:${color};background:${color}88"></div><div class="label" style="color:${color}aa">${evt.from}</div>`;
+    const m=new maplibregl.Marker({element:el,anchor:'left'}).setLngLat(fc).addTo(map);
+    currentMarkers.push(m);
+  }
+
+  // Fly to focus
+  if(evt.loc.length>0){
+    const allCoords=evt.loc.map(n=>LOCS[n]).filter(Boolean);
+    if(evt.from&&LOCS[evt.from]) allCoords.push(LOCS[evt.from]);
+    if(allCoords.length===1){
+      map.flyTo({center:allCoords[0],zoom:6,duration:1500,essential:true});
+    } else if(allCoords.length>1){
+      const bounds=new maplibregl.LngLatBounds();
+      allCoords.forEach(c=>bounds.extend(c));
+      map.fitBounds(bounds,{padding:{top:80,bottom:40,left:40,right:400},maxZoom:7,duration:1500});
+    }
+  }
+
+  // Draw arc
+  drawArc(evt);
+}
+
+// ─── ARC LAYER ───
+let arcAnimFrame=null;
+function addArcLayer(){}
+
+function drawArc(evt){
+  // Remove old arc
+  try{ map.removeLayer('arc-line');map.removeSource('arc-line'); }catch(e){}
+  try{ map.removeLayer('arc-head');map.removeSource('arc-head'); }catch(e){}
+  if(arcAnimFrame) cancelAnimationFrame(arcAnimFrame);
+
+  if(!evt.from||!evt.to) return;
+  const from=LOCS[evt.from],to=LOCS[evt.to];
+  if(!from||!to) return;
+
+  // Create curved arc using interpolated great circle points
+  const color=C[evt.a]||'#f59e0b';
+  const steps=80;
+  const coords=[];
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    const lon=from[0]+(to[0]-from[0])*t;
+    const lat=from[1]+(to[1]-from[1])*t;
+    // Add curve height
+    const h=Math.sin(t*Math.PI)*0;// Flat for maplibre 2D
+    coords.push([lon,lat]);
+  }
+
+  map.addSource('arc-line',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:coords}}});
+  map.addLayer({id:'arc-line',type:'line',source:'arc-line',paint:{
+    'line-color':color,'line-width':2.5,'line-opacity':0.6,
+    'line-dasharray':[2,2]
+  }});
+
+  // Animated head dot
+  let progress=0;
+  map.addSource('arc-head',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:from}}});
+  map.addLayer({id:'arc-head',type:'circle',source:'arc-head',paint:{
+    'circle-radius':6,'circle-color':color,'circle-opacity':0.9,
+    'circle-blur':0.3
+  }});
+
+  function animateHead(){
+    progress+=0.008;
+    if(progress>1) progress=0;
+    const idx=Math.floor(progress*steps);
+    const pt=coords[Math.min(idx,coords.length-1)];
+    map.getSource('arc-head').setData({type:'Feature',geometry:{type:'Point',coordinates:pt}});
+    arcAnimFrame=requestAnimationFrame(animateHead);
+  }
+  animateHead();
+
+  // Also draw secondary arcs to other locations
+  evt.loc.forEach((name,i)=>{
+    if(name===evt.to||name===evt.from||!LOCS[name]) return;
+    const srcName='arc-sec-'+i;
+    try{map.removeLayer(srcName);map.removeSource(srcName);}catch(e){}
+    const target=LOCS[name];
+    const origin=LOCS[evt.from]||LOCS[evt.to];
+    const secCoords=[];
+    for(let j=0;j<=40;j++){
+      const t2=j/40;
+      secCoords.push([origin[0]+(target[0]-origin[0])*t2, origin[1]+(target[1]-origin[1])*t2]);
+    }
+    map.addSource(srcName,{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:secCoords}}});
+    map.addLayer({id:srcName,type:'line',source:srcName,paint:{
+      'line-color':color,'line-width':1.5,'line-opacity':0.3,'line-dasharray':[2,3]
+    }});
+    currentArcLayers.push(srcName);
+  });
+}
+
+function clearSecondaryArcs(){
+  currentArcLayers.forEach(id=>{
+    try{map.removeLayer(id);map.removeSource(id);}catch(e){}
+  });
+  currentArcLayers=[];
+}
+
+// ─── TERM SYSTEM ───
+function showTerm(term){
+  document.getElementById('termName').textContent=term;
+  const local=GLOSSARY[term];
+  if(local){
+    document.getElementById('termText').textContent=local;
+  } else {
+    document.getElementById('termText').innerHTML='<span style="color:var(--t3)">Loading explanation...</span>';
+    fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        model:"claude-sonnet-4-20250514",max_tokens:1000,
+        system:"You explain military and political terminology to non-experts in 2-3 clear, concise sentences. Use simple language. Give context for the 2026 Iran war. Respond with ONLY the explanation text.",
+        messages:[{role:"user",content:`Explain simply for non-military audience in context of the 2026 US-Israel war on Iran: "${term}"`}]
+      })
+    }).then(r=>r.json()).then(data=>{
+      document.getElementById('termText').textContent=data.content?.map(c=>c.text).join("")||"Explanation unavailable.";
+    }).catch(()=>{
+      document.getElementById('termText').textContent="Could not load. This is a military/technical term used in the conflict.";
+    });
+  }
+  document.getElementById('termOverlay').style.display='flex';
+}
+function hideTerm(){document.getElementById('termOverlay').style.display='none'}
+
+// ─── TERMIFY TEXT ───
+function termifyHTML(text){
+  const terms=Object.keys(GLOSSARY).sort((a,b)=>b.length-a.length);
+  let result=text;
+  const used=new Set();
+  terms.forEach(term=>{
+    if(used.has(term)) return;
+    const idx=result.indexOf(term);
+    if(idx!==-1){
+      // Only replace first occurrence to avoid breaking HTML
+      result=result.substring(0,idx)+`<span class="term-link" onclick="showTerm('${term.replace(/'/g,"\\'")}')">${term}</span>`+result.substring(idx+term.length);
+      used.add(term);
+    }
+  });
+  return result;
+}
+
+// ─── RENDER PANEL ───
+function renderPanel(evt){
+  const color=C[evt.a];
+  let html=`<div class="panel-header">
+    <div class="panel-date">${evt.d}, 2026</div>
+    <div class="panel-title">${evt.t}</div>
+    <span class="actor-badge ${evt.a}">${AL[evt.a]}</span><span class="type-badge">${evt.type}</span>
+  </div><div class="panel-body">
+    <div class="panel-desc">${termifyHTML(evt.desc)}</div>`;
+
+  if(evt.analysis){
+    html+=`<div class="analysis-box"><div class="analysis-title">Analysis — What This Means</div><div class="analysis-text">${termifyHTML(evt.analysis)}</div></div>`;
+  }
+  if(evt.w&&evt.w.length){
+    html+=`<div class="section-title">Weapons & Assets</div><div class="tag-list">${evt.w.map(w=>`<span class="ptag weapon" onclick="showTerm('${w.replace(/'/g,"\\'")}')">${w}</span>`).join('')}</div>`;
+  }
+  if(evt.tgt&&evt.tgt.length){
+    html+=`<div class="section-title">Targets</div><div class="tag-list">${evt.tgt.map(t=>`<span class="ptag target" onclick="showTerm('${t.replace(/'/g,"\\'")}')">${t}</span>`).join('')}</div>`;
+  }
+  if(evt.loc&&evt.loc.length){
+    html+=`<div class="section-title">Locations</div><div class="tag-list">${evt.loc.map(l=>`<span class="ptag loc">📍 ${l}</span>`).join('')}</div>`;
+  }
+  if(evt.details){
+    html+=`<div class="section-title">Key Data</div><div class="detail-grid">${Object.entries(evt.details).map(([k,v])=>`<div class="detail-cell"><div class="dk">${k}</div><div class="dv">${v}</div></div>`).join('')}</div>`;
+  }
+  if(evt.sources){
+    html+=`<div class="sources-section"><div class="section-title">Sources</div>${evt.sources.map(s=>`<div class="source-item">${s}</div>`).join('')}</div>`;
+  }
+  html+=`</div>`;
+  document.getElementById('infoPanel').innerHTML=html;
+  document.getElementById('infoPanel').scrollTop=0;
+}
+
+// ─── BUILD TIMELINE ───
+const tlScroll=document.getElementById('tlScroll');
+const cardEls=[];
+let currentDL='';
+let selectedIdx=1;
+
+DATA.forEach((evt,i)=>{
+  if(evt.dl!==currentDL){
+    if(currentDL!==''){
+      const sep=document.createElement('div');sep.className='tl-sep';tlScroll.appendChild(sep);
+    }
+    currentDL=evt.dl;
+    const label=document.createElement('div');
+    label.className='tl-day-label';
+    label.textContent=evt.d+' · '+evt.dl;
+    tlScroll.appendChild(label);
+  }
+  const card=document.createElement('div');
+  card.className='tl-card';
+  card.dataset.a=evt.a;
+  card.dataset.i=i;
+  const actorShort=AL[evt.a]?.split(' / ')[0]||evt.a;
+  card.innerHTML=`
+    ${evt.major?`<div class="major-pip" style="background:${C[evt.a]}"></div>`:''}
+    <div class="tl-card-actor" style="color:${C[evt.a]}">${actorShort} · ${evt.type}</div>
+    <div class="tl-card-title">${evt.t}</div>
+    <div class="tl-card-meta">${evt.loc.slice(0,2).map(l=>'📍 '+l).join(', ')}</div>
+  `;
+  card.onclick=()=>selectEvent(i);
+  tlScroll.appendChild(card);
+  cardEls.push(card);
+});
+
+function selectEvent(i){
+  selectedIdx=i;
+  cardEls.forEach((c,j)=>{
+    c.classList.toggle('on',j===i);
+    if(j===i) c.style.borderColor=C[DATA[i].a];
+    else c.style.borderColor='';
+  });
+  cardEls[i].scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  const evt=DATA[i];
+  renderPanel(evt);
+  document.getElementById('infoPanel').classList.remove('hidden');
+  clearSecondaryArcs();
+  highlightEvent(evt);
+}
+
+// ─── FILTERS ───
+document.querySelectorAll('.fbtn').forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll('.fbtn').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');
+    const f=btn.dataset.f;
+    cardEls.forEach((c,i)=>{
+      c.style.display=(f==='all'||DATA[i].a===f)?'':'none';
+    });
+    // Also show/hide day labels and separators
+    const children=tlScroll.children;
+    for(let j=0;j<children.length;j++){
+      const child=children[j];
+      if(child.classList.contains('tl-day-label')||child.classList.contains('tl-sep')){
+        // Show if any visible card follows
+        let hasVisible=false;
+        for(let k=j+1;k<children.length;k++){
+          if(children[k].classList.contains('tl-day-label')||children[k].classList.contains('tl-sep')) break;
+          if(children[k].classList.contains('tl-card')&&children[k].style.display!=='none'){hasVisible=true;break}
+        }
+        child.style.display=hasVisible?'':'none';
+      }
+    }
+  };
+});
+
+// Toggle panel
+document.getElementById('toggleBtn').onclick=()=>{
+  document.getElementById('infoPanel').classList.toggle('hidden');
+};
+
+// Init with first event after map loads
+map.on('load',()=>setTimeout(()=>selectEvent(1),500));
+</script>
+</body>
+</html>
